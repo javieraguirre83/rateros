@@ -1,0 +1,9 @@
+Versiones 26.2 encontradas:
+26.2-65.1.10
+26.2-65.1.9
+26.2-65.1.8
+26.2-65.1.7
+26.2-65.1.6
+Usando Forge 26.2-65.1.10
+MDK en /tmp/mdk
+COMPILÓ BIEN
