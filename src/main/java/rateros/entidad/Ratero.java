@@ -34,6 +34,11 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import rateros.core.Ajustes;
 import rateros.core.Botin;
+import rateros.core.Historial;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.MutableComponent;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import java.util.List;
 
@@ -47,6 +52,8 @@ public class Ratero extends Pillager implements ContainerUser {
     /** What it stole (dropped when it dies, lost if it escapes). */
     private final SimpleContainer botin = new SimpleContainer(54);
     private int tomados = 0;
+    /** What it took and where from: {item id, count, enchanted 1/0, origin ("piso" or "block@x,y,z")}. */
+    private final List<String[]> procedencia = new java.util.ArrayList<>();
     private boolean huyendo = false;
     private int ticksHuyendo = 0;
     private int ticksVida = 0;
@@ -125,9 +132,28 @@ public class Ratero extends Pillager implements ContainerUser {
         return tomados < getRol().carga();
     }
 
-    /** Puts a stolen stack in the sack. */
+    public List<String[]> procedencia() {
+        return procedencia;
+    }
+
+    public String banda() {
+        return banda;
+    }
+
+    public int tamBanda() {
+        return tamBanda;
+    }
+
+    /** Puts a stolen stack in the sack (picked up from the ground). */
     public boolean guardar(ItemStack stack) {
+        return guardar(stack, "piso");
+    }
+
+    /** Puts a stolen stack in the sack, writing down where it came from. */
+    public boolean guardar(ItemStack stack, String origen) {
         if (stack.isEmpty() || !botin.canAddItem(stack)) return false;
+        procedencia.add(new String[]{BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), String.valueOf(stack.getCount()),
+                stack.isEnchanted() ? "1" : "0", origen});
         botin.addItem(stack);
         tomados++;
         if (!puedeCargar() || sacoLleno()) huir();
@@ -174,6 +200,8 @@ public class Ratero extends Pillager implements ContainerUser {
     /** When the boss falls, or half the gang is gone, the rest run off with what they have. */
     @Override
     public void die(DamageSource source) {
+        Historial.registrar(this, source.getEntity() instanceof Player ? "matado" : "murio");
+        procedencia.clear();
         super.die(source);
         if (!(level() instanceof ServerLevel server) || banda.isEmpty() || tamBanda <= 0) return;
         List<Ratero> resto = server.getEntitiesOfClass(Ratero.class, getBoundingBox().inflate(160),
@@ -264,19 +292,47 @@ public class Ratero extends Pillager implements ContainerUser {
     /** Gone, and whatever it carried is lost. */
     public void escapar() {
         if (level() instanceof ServerLevel server && !botin.isEmpty()) {
-            int cosas = 0;
-            for (ItemStack s : botin.getItems()) cosas += s.getCount();
-            Component msg = Component.translatable("rateros.escapo", cosas).withStyle(ChatFormatting.RED);
+            Historial.registrar(this, "escapo");
+            Component msg = Component.translatable("rateros.escapo_con", Component.translatable(getRol().clave()), listaBotin())
+                    .withStyle(ChatFormatting.RED);
             for (ServerPlayer p : server.players()) {
                 if (p.distanceToSqr(this) < 96 * 96) p.sendSystemMessage(msg);
             }
         }
+        procedencia.clear();
         botin.clearContent();
         discard();
     }
 
+    /** What it carries, grouped ("64 Wheat, 1 Diamond Pickaxe (enchanted)"), at most 8 kinds and "and N more". */
+    private Component listaBotin() {
+        Map<String, ItemStack> grupos = new LinkedHashMap<>();
+        for (ItemStack s : botin.getItems()) {
+            if (s.isEmpty()) continue;
+            String k = BuiltInRegistries.ITEM.getKey(s.getItem()) + (s.isEnchanted() ? "*" : "");
+            ItemStack g = grupos.get(k);
+            if (g == null) grupos.put(k, s.copy());
+            else g.setCount(g.getCount() + s.getCount());
+        }
+        MutableComponent out = Component.empty();
+        int i = 0;
+        for (ItemStack s : grupos.values()) {
+            if (i == 8) {
+                out.append(Component.translatable("rateros.y_mas", grupos.size() - 8));
+                break;
+            }
+            if (i > 0) out.append(", ");
+            out.append(s.getCount() + " ").append(s.getHoverName());
+            if (s.isEnchanted()) out.append(Component.translatable("rateros.encantado"));
+            i++;
+        }
+        return out;
+    }
+
     /** Removes it giving back what it carried (used by /rateros retirar). */
     public void retirarDevolviendo(ServerLevel level) {
+        Historial.registrar(this, "devuelto");
+        procedencia.clear();
         for (ItemStack s : botin.removeAllItems()) spawnAtLocation(level, s);
         discard();
     }
@@ -328,6 +384,9 @@ public class Ratero extends Pillager implements ContainerUser {
         out.putString("Banda", banda);
         out.putInt("TamBanda", tamBanda);
         botin.storeAsItemList(out.list("Botin", ItemStack.CODEC));
+        StringBuilder sb = new StringBuilder();
+        for (String[] p : procedencia) sb.append(String.join("|", p)).append('\n');
+        out.putString("Procedencia", sb.toString());
     }
 
     @Override
@@ -341,6 +400,11 @@ public class Ratero extends Pillager implements ContainerUser {
         banda = in.getStringOr("Banda", "");
         tamBanda = in.getIntOr("TamBanda", 0);
         botin.fromItemList(in.listOrEmpty("Botin", ItemStack.CODEC));
+        procedencia.clear();
+        for (String linea : in.getStringOr("Procedencia", "").split("\n")) {
+            String[] p = linea.split("\\|", -1);
+            if (p.length == 4) procedencia.add(p);
+        }
     }
 
     /** Everyone nearby that belongs to the same kind (for messages). */

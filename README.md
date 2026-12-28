@@ -4,7 +4,7 @@ Bandas de **rateros** que buscan y roban tus **cosas ya trabajadas**: lingotes, 
 
 ## ⬇️ Descargar
 
-**[Descargar el mod (.jar)](https://github.com/javieraguirre83/rateros/releases/download/ultima/Rateros-1.1.7-forge-26.2.jar)**
+**[Descargar el mod (.jar)](https://github.com/javieraguirre83/rateros/releases/download/ultima/Rateros-1.1.8-forge-26.2.jar)**
 
 1. Descarga el archivo `.jar`.
 2. Abre la carpeta `mods`:
@@ -72,6 +72,10 @@ El tamaño de la banda y sus armas dependen del **material más valioso que haya
 - **No pueden abrir el cofre de ender:** es tu lugar seguro.
 - **Cofre trampa:** al abrirlo un ratero, **se activa la redstone**, igual que contigo. ¡Pon trampas!
 - No tocan cofres de estructuras que todavía no has abierto.
+- **Qué te robaron:**
+  - Cuando un ratero **escapa**, sale en el chat lo que se llevó, por ejemplo: *"¡Ratero ladrón escapó con: 64 Trigo, 1 Pico de diamante (encantado)!"* (hasta 8 tipos de cosas; si son más, "y N más").
+  - En la pantalla **Z**, la pestaña **Robos** tiene el historial: **una entrada por banda** con el día, cuántos llegaron, **lo que perdiste** (los que escaparon), **lo que recuperaste** (los que mataste) y **lo que quedó en el piso** (los que murieron por otra cosa), y debajo el detalle por ratero y **de qué cofre o del piso** salió cada cosa. Guarda las últimas 50 bandas (`historialMax`) y tiene un botón **Borrar historial**.
+  - El mismo historial queda en la carpeta de tu mundo, en **`rateros_robos.txt`** (para abrirlo con TextEdit o el Bloc de notas).
 - Cuando se llenan (o si los lastimas mucho), **huyen**, un poco más lento que tú corriendo. Si alcanzas a uno y **le pegas, se defiende** mientras sigas cerca; si te alejas, vuelve a huir. **Si los matas, sueltan todo lo que robaron.** Si te sacan **96 bloques de ventaja**, **escapan** y lo robado se pierde. Mientras los persigas de cerca, no se te escapan.
 - **Si te matan:** siguen robando, **recogen lo que soltaste** y luego huyen. Mientras estás en la pantalla de "Has muerto", la ventaja se cuenta desde donde moriste; si tardas en reaparecer, se te van. Cuidado: si reapareces cerca, te pueden volver a atacar.
 - El jefe, al morir, suelta además unas esmeraldas.

@@ -1,6 +1,10 @@
 package rateros.cliente;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -20,7 +24,7 @@ import java.util.function.Function;
 
 /** Settings screen (key Z). Every change is saved at once, like Minecraft's own options. */
 public class PantallaAjustes extends Screen {
-    private enum Pestana { GENERAL, BANDA, HURTO, ENTRADA, LUGAR }
+    private enum Pestana { GENERAL, BANDA, HURTO, ENTRADA, LUGAR, ROBOS }
 
     private static Pestana pestana = Pestana.GENERAL;
     private boolean cargado = false;
@@ -137,6 +141,7 @@ public class PantallaAjustes extends Screen {
             Pestana p = todas[i];
             Button b = Button.builder(Component.translatable("rateros.pestana." + p.name().toLowerCase()), x -> {
                 pestana = p;
+                if (p == Pestana.ROBOS) pedirRobos();
                 rebuildWidgets();
             }).bounds(izq + i * anchoTab, 6, anchoTab - 2, 20).build();
             b.active = p != pestana;
@@ -223,6 +228,15 @@ public class PantallaAjustes extends Screen {
                     avisoHasta = System.currentTimeMillis() + 2500;
                 }).bounds(izq + w2, height - 56, w2 - 2, 20).build());
             }
+            case ROBOS -> {
+                if (!robosPedidos) pedirRobos();
+                armarLineas();
+                addRenderableWidget(Button.builder(Component.translatable("rateros.robos.borrar"), b -> {
+                    Red.alServidor(new Paquete("borrarRobos", ""));
+                    aviso = Component.translatable("rateros.robos.borrado");
+                    avisoHasta = System.currentTimeMillis() + 2500;
+                }).bounds(izq, height - 30, der - izq, 20).build());
+            }
             case LUGAR -> {
                 etiqueta(0, "rateros.aj.distancia");
                 numero(0, x, 40, "distanciaMin", 24, 1, true);
@@ -241,6 +255,123 @@ public class PantallaAjustes extends Screen {
                 numero(5, x + 46, 40, "direccionesCercas", 6, 1, true);
             }
         }
+    }
+
+    // ---------- theft history ----------
+
+    /** Lines of the history, already wrapped to the screen width: {text, color}. */
+    private final List<Object[]> lineasRobos = new ArrayList<>();
+    private int scrollRobos = 0;
+
+    private boolean robosPedidos = false;
+
+    private void pedirRobos() {
+        robosPedidos = true;
+        scrollRobos = 0;
+        Red.alServidor(new Paquete("robos", ""));
+    }
+
+    public void robosActualizados() {
+        armarLineas();
+    }
+
+    private static String item(JsonObject c) {
+        String id = c.get("item").getAsString();
+        String nombre;
+        try {
+            nombre = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(id))).getHoverName().getString();
+        } catch (Exception e) {
+            nombre = id;
+        }
+        return c.get("n").getAsInt() + " " + nombre + (c.get("encantado").getAsBoolean() ? Component.translatable("rateros.encantado").getString() : "");
+    }
+
+    private static String origen(String o) {
+        if (o == null || o.equals("piso")) return Component.translatable("rateros.robos.piso").getString();
+        int at = o.indexOf('@');
+        if (at < 0) return o;
+        String nombre;
+        try {
+            nombre = BuiltInRegistries.BLOCK.getValue(Identifier.parse(o.substring(0, at))).getName().getString();
+        } catch (Exception e) {
+            nombre = o.substring(0, at);
+        }
+        return Component.translatable("rateros.robos.en", nombre, "(" + o.substring(at + 1).replace(",", ", ") + ")").getString();
+    }
+
+    /** Sum per item of the bandits of a gang with one of these results. */
+    private static String total(JsonObject banda, String... resultados) {
+        java.util.Map<String, Integer> m = new java.util.LinkedHashMap<>();
+        for (JsonElement e : banda.getAsJsonArray("rateros")) {
+            JsonObject q = e.getAsJsonObject();
+            if (!List.of(resultados).contains(q.get("resultado").getAsString())) continue;
+            for (JsonElement c : q.getAsJsonArray("cosas")) {
+                JsonObject o = c.getAsJsonObject();
+                String nombre = item(o);
+                String clave = nombre.substring(nombre.indexOf(' ') + 1);
+                m.merge(clave, o.get("n").getAsInt(), Integer::sum);
+            }
+        }
+        if (m.isEmpty()) return Component.translatable("rateros.robos.nada").getString();
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, Integer> e : m.entrySet()) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(e.getValue()).append(' ').append(e.getKey());
+        }
+        return sb.toString();
+    }
+
+    private void linea(String texto, int color, int sangria) {
+        int ancho = der - izq - sangria;
+        String resto = texto;
+        boolean primera = true;
+        while (!resto.isEmpty()) {
+            String trozo = font.plainSubstrByWidth(resto, ancho - (primera ? 0 : 8));
+            if (trozo.isEmpty()) trozo = resto.substring(0, 1);
+            if (trozo.length() < resto.length()) {
+                int corte = trozo.lastIndexOf(' ');
+                if (corte > 0) trozo = trozo.substring(0, corte);
+            }
+            lineasRobos.add(new Object[]{trozo, color, sangria + (primera ? 0 : 8)});
+            resto = resto.substring(trozo.length()).stripLeading();
+            primera = false;
+        }
+    }
+
+    private void armarLineas() {
+        lineasRobos.clear();
+        JsonObject j = DatosCliente.robos;
+        if (!j.has("bandas") || j.getAsJsonArray("bandas").isEmpty()) {
+            linea(Component.translatable("rateros.robos.vacio").getString(), 0xFFAAAAAA, 0);
+            return;
+        }
+        for (JsonElement e : j.getAsJsonArray("bandas")) {
+            JsonObject b = e.getAsJsonObject();
+            linea(Component.translatable("rateros.robos.titulo", b.get("dia").getAsLong(), b.get("llegaron").getAsInt()).getString(), 0xFFFFD700, 0);
+            linea(Component.translatable("rateros.robos.perdiste", total(b, "escapo")).getString(), 0xFFFF6666, 4);
+            linea(Component.translatable("rateros.robos.recuperaste", total(b, "matado", "devuelto")).getString(), 0xFF66FF66, 4);
+            linea(Component.translatable("rateros.robos.piso_total", total(b, "murio")).getString(), 0xFFFFFF88, 4);
+            for (JsonElement q : b.getAsJsonArray("rateros")) {
+                JsonObject o = q.getAsJsonObject();
+                linea(Component.translatable("rateros.robos.quien", Component.translatable("rateros.rol." + o.get("rol").getAsString()),
+                        Component.translatable("rateros.robos.r." + o.get("resultado").getAsString())).getString(), 0xFFFFFFFF, 8);
+                for (JsonElement c : o.getAsJsonArray("cosas")) {
+                    JsonObject x = c.getAsJsonObject();
+                    linea(item(x) + " — " + origen(x.get("origen").getAsString()), 0xFFAAAAAA, 16);
+                }
+            }
+            lineasRobos.add(new Object[]{"", 0, 0});
+        }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (pestana == Pestana.ROBOS) {
+            int visibles = Math.max(1, (height - 40 - fila(0)) / 10);
+            scrollRobos = Math.max(0, Math.min(Math.max(0, lineasRobos.size() - visibles), scrollRobos - (int) Math.signum(scrollY) * 3));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     private void abrirCarpeta() {
@@ -274,6 +405,14 @@ public class PantallaAjustes extends Screen {
             }
             case ENTRADA -> g.textWithWordWrap(font, gris.apply("rateros.aj.listas_ayuda"), izq, fila(3) + 6, der - izq, -1);
             case LUGAR -> g.textWithWordWrap(font, gris.apply("rateros.aj.lugar_ayuda"), izq, fila(6) + 6, der - izq, -1);
+            case ROBOS -> {
+                int y = fila(0);
+                int fin = height - 40;
+                for (int i = scrollRobos; i < lineasRobos.size() && y + 10 <= fin; i++, y += 10) {
+                    Object[] l = lineasRobos.get(i);
+                    g.text(font, Component.literal((String) l[0]), izq + (Integer) l[2], y, (Integer) l[1]);
+                }
+            }
         }
         if (aviso != null && System.currentTimeMillis() < avisoHasta) {
             g.centeredText(font, aviso.copy().withStyle(ChatFormatting.YELLOW), width / 2, height - 14, -1);

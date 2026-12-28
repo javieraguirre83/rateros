@@ -9,6 +9,7 @@ import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.SimpleChannel;
 import rateros.core.Ajustes;
+import rateros.core.Historial;
 import rateros.core.Niveles;
 import rateros.core.Rateros;
 
@@ -43,6 +44,12 @@ public final class Red {
     }
 
     private static void servidor(ServerPlayer player, Paquete p) {
+        // The theft history has its own answer
+        if (p.accion().equals("robos") || p.accion().equals("borrarRobos")) {
+            if (p.accion().equals("borrarRobos")) Historial.borrar(player.level().getServer());
+            alJugador(player, new Paquete("robos", Historial.comoJson(player.level().getServer()).toString()));
+            return;
+        }
         switch (p.accion()) {
             case "cambiar" -> {
                 try {

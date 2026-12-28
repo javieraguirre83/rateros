@@ -67,6 +67,8 @@ public final class Ajustes {
     public static int dano = 100;
     /** A thief you hit runs away instead of fighting (it fights back only if you catch it and hit it again). */
     public static boolean ladronesHuyen = true;
+    /** How many gangs the theft history keeps (the newest). */
+    public static int historialMax = 50;
 
     /**
      * One gang level. tamano "3-4"; weapons by material (madera, piedra, hierro, diamante, netherita):
@@ -285,6 +287,7 @@ public final class Ajustes {
         j.addProperty("probMenor", probMenor);
         j.addProperty("dano", dano);
         j.addProperty("ladronesHuyen", ladronesHuyen);
+        j.addProperty("historialMax", historialMax);
         JsonArray ns = new JsonArray();
         niveles.forEach(n -> ns.add(n.aJson()));
         j.add("niveles", ns);
@@ -368,6 +371,7 @@ public final class Ajustes {
         probMenor = entero(j, "probMenor", probMenor, 0, 100);
         dano = entero(j, "dano", dano, 10, 500);
         ladronesHuyen = bool(j, "ladronesHuyen", ladronesHuyen);
+        historialMax = entero(j, "historialMax", historialMax, 1, 1000);
         if (j.has("niveles") && j.get("niveles").isJsonArray()) {
             List<Nivel> def = nivelesDefecto();
             List<Nivel> r = new ArrayList<>();

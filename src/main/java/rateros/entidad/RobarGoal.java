@@ -1,6 +1,7 @@
 package rateros.entidad;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -257,7 +258,9 @@ public class RobarGoal extends Goal {
         if (!ratero.botin().canAddItem(s)) return false;
         ItemStack tomado = c.removeItem(slot, s.getCount());
         c.setChanged();
-        if (!ratero.guardar(tomado)) {
+        String origen = BuiltInRegistries.BLOCK.getKey(ratero.level().getBlockState(objetivo).getBlock())
+                + "@" + objetivo.getX() + "," + objetivo.getY() + "," + objetivo.getZ();
+        if (!ratero.guardar(tomado, origen)) {
             c.setItem(slot, tomado);
             return false;
         }
